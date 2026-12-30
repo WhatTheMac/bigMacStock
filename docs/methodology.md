@@ -43,7 +43,7 @@ P はデフレーター（物価指数など）。基準月の既定値は、指
 
 ## 検証
 
-- `node --test tests/`：基準月で実質値＝名目値、基準月変更で定数倍、通貨換算、通貨不一致の拒否、配当仮定、補間、Python実装（`scripts/check.py`）との一致。
+- `node --test tests/*.test.cjs`：基準月で実質値＝名目値、基準月変更で定数倍、通貨換算、通貨不一致の拒否、配当仮定、補間、Python実装（`scripts/check.py`）との一致。
 - 取得したすべての生データのSHA-256を `data/data.js` の `provenance` に保存。`--keep-raw` で生データ自体も保存できる。
 
 ## 既知の限界

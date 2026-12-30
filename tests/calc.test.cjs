@@ -1,4 +1,4 @@
-// node --test tests/
+// node --test tests/*.test.cjs
 // Checks calc.js against a second implementation (scripts/check.py) and
 // against identities that must hold whatever the data.
 const test = require("node:test");

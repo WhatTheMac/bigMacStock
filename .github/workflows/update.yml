@@ -23,14 +23,14 @@ jobs:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with: { python-version: "3.12" }
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with: { node-version: "22" }
       - run: pip install -r requirements.txt
       - run: python scripts/fetch_data.py
-      - run: node --test tests/
+      - run: node --test tests/*.test.cjs
       - uses: actions/configure-pages@v5
       - name: assemble site (page + freshly fetched data only)
         run: mkdir -p _site/data && cp index.html calc.js _site/ && cp data/data.js _site/data/

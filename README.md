@@ -10,7 +10,7 @@
 pip install -r requirements.txt        # xlrd（Shillerの.xls読み込み用）のみ
 python scripts/fetch_data.py           # data/data.js を最新化（APIキー不要）
 # index.html をブラウザで開く（サーバー不要）
-node --test tests/                      # 計算の検証
+node --test tests/*.test.cjs                   # 計算の検証
 ```
 
 `.github/workflows/update.yml` が毎週月曜（12:00 JST）と main への push のたびに、全データを取得し直し、テストに通ったものだけを GitHub Pages に公開します。手動で更新するときは Actions タブの「Run workflow」。取得やテストに失敗した場合は公開せず、前回の版が残ります。
