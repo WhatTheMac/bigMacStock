@@ -237,7 +237,7 @@ const DESC = {
   jp_long: "1946年まで遡れる長期系列（持ち家の帰属家賃を除く）。",
   us_cpi: "米国の都市消費者が買うモノ・サービス全体の値段。",
   shiller_cpi: "1871年まで遡れる米国の物価（Shillerによる接続系列）。",
-  bigmac_jp: "ビッグマック1個の値段。直感的な参考で、物価指数ではありません。",
+  bigmac_jp: "ビッグマック1個の値段。実質の変化は「ビッグマック何個分か」の変化と同じです。物価指数ではありません。",
   bigmac_us: "米国のビッグマック1個の値段。参考表示。",
   personal: "「わたしの物価」に入力した支出構成による物価。",
 };
@@ -248,7 +248,9 @@ const LIMITS = {
     "月の値は日次終値の月中平均です。最高値の月や水準は、日々の最高値とは一致しません。",
     "実質の水準が高いことは、割高であることを意味しません。割高・割安の判断には利益や資産との比較が必要です。",
     "税金・売買手数料・信託報酬・為替手数料は考慮していません。",
-    "ビッグマックは単一の商品で、原材料・人件費・店舗の価格戦略に左右されます。物価指数の代わりにはなりません。",
+    "ビッグマックは単一の商品で、原材料・人件費・店舗の価格戦略に左右されます。物価指数の代わりにはなりません（2000年4月→2026年7月の値上がりは約70%、同じ期間の消費者物価は約17%）。",
+    "ビッグマックの値段は年1〜2回しか観測がないため、間の月は滑らかにつないだ推定値です。実際の値上げは特定の月に一度に起きるので、観測のない月を比べると最大で15%ほどずれます。観測のある月どうしで比べると推定は入りません。",
+    "ここで使うのは日本（または米国）のビッグマックの値段だけです。The Economistの「ビッグマック指数」本来の使い方である、国どうしの値段を比べた通貨の割安・割高は扱いません。円で見るかドルで見るかで結果が大きく変わるのはこの差のためです。",
   ],
   limMine: [
     "各項目の中身は全国平均のままです。たとえば「食料品」で何を買うかの違いは反映しません。",
@@ -341,6 +343,11 @@ function draw() {
   }
   $("lgBase").textContent = jm(res.base);
   $("lgCmp").textContent = st?.cmp ? `点線：比べる月（${jm(st.cmp.m)}）` : "";
+  if (def.sparse) {
+    const obs = new Set(def.data.map((d) => d[0]));
+    const est = [st?.cmp?.m, res.base].filter((m) => m && !obs.has(m));
+    if (est.length) res.warn.push(`${[...new Set(est)].map(jm).join("・")}はビッグマックの値段の観測がない月です。前後の観測から推定した値段を使っています。`);
+  }
   $("warn").innerHTML = res.warn.map((w) => `<li>${esc(w)}</li>`).join("");
   if (st) {
     const yrs = (st.months / 12).toFixed(1);
@@ -351,6 +358,10 @@ function draw() {
       ["", jm(st.realPeak.m), `表示期間の実質最高値（今はその${pct(st.vsRealPeak)}）`],
       ["", pct(st.cagrReal), `年率の実質変化（${jm(st.first.m)}から${yrs}年）`],
     ].filter(Boolean);
+    if (def.sparse) {
+      const n = (r) => Math.round(r.nominal / r.defl).toLocaleString("ja-JP");
+      F.splice(1, 0, ["", `${n(st.last)}個`, `${jm(st.last.m)}の${idx.label}で買えるビッグマック${st.cmp ? `（${jm(st.cmp.m)}は${n(st.cmp)}個）` : ""}`]);
+    }
     $("figs").innerHTML = F.map(([c, b, s]) => `<div class="fig ${c}"><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join("");
     $("chart").setAttribute("aria-label", `${name}の名目と実質の推移。${st.cmp ? `比べる月は${jm(st.cmp.m)}、実質の変化は${pct(st.vsCmpReal)}。` : ""}左右の矢印キーで比べる月を動かせます。`);
   }

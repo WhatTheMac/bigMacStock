@@ -110,3 +110,10 @@ test("contributions add up to the total change", () => {
   close(Object.values(c.byCat).reduce((a, b) => a + b, 0), c.total);
   close(c.total, p.index.get(p.last) / p.index.get("2021-11") - 1);
 });
+
+test("Big Mac deflation equals the change in Big Macs per index (value of one yen)", () => {
+  const r = BMS.compute(D, { index: "nikkei", ccy: "JPY", deflator: "bigmac_jp", agg: "mean", base: "latest", start: "2000-04" });
+  const a = r.rows[0], z = r.rows.at(-1);
+  close(z.real / a.real, (z.nominal / z.defl) / (a.nominal / a.defl));
+  close(z.real / a.real, (z.nominal * (1 / z.defl)) / (a.nominal * (1 / a.defl)));
+});
