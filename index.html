@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>実質株価ビューア</title>
+<meta name="claude:search" content="株価指数（日経平均、S&P 500、NASDAQ）を消費者物価指数やビッグマック価格で割り、インフレ調整後の実質株価として表示するツール。指数・デフレーター・通貨・基準月・比較月・配当の扱いを選び、名目と実質の折れ線グラフ、主要な数値、出典と方法論を確認できる。白地に黒の文字、黄色で要点を示すレポート調の画面。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#101418);--ink:light-dark(#101418,#eef1f4);--slate:light-dark(#5b6b7a,#9aa8b5);--line:light-dark(#dfe4e9,#2a323a);--soft:light-dark(#f4f6f8,#171d23);--y:#ffd84a;--yi:#101418;--red:light-dark(#c4302b,#ff7a72)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,"Hiragino Sans","Yu Gothic UI","Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(20px,3vw,40px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+header.band{padding-block:14px;border-bottom:1px solid var(--line)}
+header .wrap{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap}
+header b{font-weight:800}header span{color:var(--slate);font-size:14px}
+h1{font-size:clamp(26px,4.2vw,46px);line-height:1.1;margin:0 0 8px;font-weight:800;letter-spacing:-.01em}
+h2{font-size:24px;line-height:1.2;margin:0 0 14px;font-weight:800}
+p{max-width:70ch}
+.sub{color:var(--slate);margin:0 0 18px}
+.main{display:grid;grid-template-columns:minmax(0,1fr);gap:24px}
+@media(min-width:980px){.main{grid-template-columns:minmax(0,1fr) 320px}}
+#chart{width:100%;height:clamp(300px,52vh,560px);display:block}
+#chart text{fill:var(--slate);font-size:12px}
+.legend{display:flex;gap:18px;flex-wrap:wrap;font-size:14px;color:var(--slate);margin-top:6px}
+.legend i{display:inline-block;width:22px;height:3px;vertical-align:middle;margin-right:6px;background:var(--ink)}
+.legend i.n{background:var(--slate);height:2px}
+#tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);padding:8px 10px;border-radius:6px;font-size:13px;line-height:1.4;display:none;white-space:nowrap;z-index:2}
+.chartbox{position:relative}
+aside{display:grid;gap:14px;align-content:start}
+label{display:grid;gap:4px;font-size:14px;font-weight:600}
+select,input{font:inherit;font-size:16px;min-height:44px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);width:100%}
+input[type=checkbox]{width:22px;min-height:22px;height:22px;accent-color:var(--ink)}
+.check{display:flex;align-items:center;gap:10px;font-weight:600;min-height:44px}
+:focus-visible{outline:3px solid var(--y);outline-offset:2px}
+.row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.presets{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}
+button{font:inherit;font-size:14px;font-weight:700;min-height:44px;padding:8px 14px;border-radius:999px;border:1px solid var(--line);background:var(--soft);color:var(--ink);cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:0;border-top:3px solid var(--ink)}
+.fig{padding:16px 16px 18px 0;border-bottom:1px solid var(--line)}
+.fig b{display:block;font-size:clamp(26px,3.4vw,38px);line-height:1.1;font-weight:800;font-variant-numeric:tabular-nums}
+.fig span{display:block;font-size:14px;color:var(--slate)}
+.fig.key b{background:var(--y);color:var(--yi);display:inline-block;padding:2px 8px;margin-left:-8px}
+.warn{font-size:14px;color:var(--slate);margin:10px 0 0;padding-left:1.2em}
+.warn li{margin:2px 0}
+details{border-top:1px solid var(--line);padding:12px 0}
+details:last-of-type{border-bottom:1px solid var(--line)}
+summary{font-weight:700;cursor:pointer;min-height:32px}
+details p,details ul{margin:8px 0;color:var(--ink)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:8px 10px 8px 0;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:700;color:var(--slate)}
+a{color:inherit}
+.small{font-size:14px;color:var(--slate)}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
+footer{border-top:1px solid var(--line)}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--slate)}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="band"><div class="wrap"><b>bigMacStock</b><span>株価をインフレ調整して見る、無料・出典つきの実質株価ビューア</span></div></header>
+
+<section class="band"><div class="wrap">
+  <h1 id="headline">実質株価を計算しています…</h1>
+  <p class="sub" id="subline">データを読み込み中です。</p>
+  <div class="presets" id="presets" role="group" aria-label="よく使う比較"></div>
+  <div class="main">
+    <div>
+      <div class="chartbox"><svg id="chart" role="img" aria-label="名目と実質の株価推移"></svg><div id="tip"></div></div>
+      <div class="legend"><span><i></i>実質（<span id="lgBase">基準月</span>の物価で表示）</span><span><i class="n"></i>名目</span><span id="lgCmp"></span></div>
+      <ul class="warn" id="warn"></ul>
+    </div>
+    <aside>
+      <label>株価指数<select id="index"></select></label>
+      <div class="row2">
+        <label>月次の取り方<select id="agg"><option value="mean">月中平均</option><option value="last">月末値</option></select></label>
+        <label>通貨<select id="ccy"><option value="JPY">円</option><option value="USD">ドル</option></select></label>
+      </div>
+      <label>物価（デフレーター）<select id="deflator"></select></label>
+      <div class="row2">
+        <label>比較する月<input id="compare" type="month"></label>
+        <label>基準月<input id="base" type="month" placeholder="最新"></label>
+      </div>
+      <div class="row2">
+        <label>開始<input id="start" type="month"></label>
+        <label>終了<input id="end" type="month"></label>
+      </div>
+      <label>仮定する配当利回り（年%）<input id="div" type="number" min="0" max="6" step="0.1" value="0"></label>
+      <label class="check"><input id="log" type="checkbox" checked>対数目盛</label>
+      <div class="btns"><button id="copy" type="button">表示中のデータをCSVでコピー</button><button id="dl" type="button">CSVを保存</button></div>
+      <p class="small" id="copied" aria-live="polite"></p>
+    </aside>
+  </div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+  <div class="figs" id="figs"></div>
+</div></section>
+
+<section class="band"><div class="wrap">
+  <h2>専門家に指摘されそうな点と、このツールでの扱い</h2>
+  <div id="faq"></div>
+</div></section>
+
+<section class="band"><div class="wrap">
+  <h2>データの出典</h2>
+  <div class="scroll"><table class="stack"><thead><tr><th>系列</th><th>期間</th><th>出典</th><th>注記</th></tr></thead><tbody id="src"></tbody></table></div>
+  <p class="small" id="gen"></p>
+</div></section>
+
+<footer class="band"><div class="wrap small">計算式：実質値<sub>t</sub> ＝ 名目値<sub>t</sub> × 物価<sub>基準月</sub> ÷ 物価<sub>t</sub>。投資助言ではありません。データの正確性は各出典に従います。</div></footer>
+
+<script src="calc.js"></script>
+<script src="data/data.js"></script>
+<script>
+{
+const $ = (i) => document.getElementById(i);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const D = window.BMS_DATA;
+const S = BMS.byId(D);
+const fmt = (v) => v >= 1000 ? Math.round(v).toLocaleString("ja-JP") : v.toLocaleString("ja-JP", {maximumFractionDigits: 2});
+const pct = (v) => (v >= 0 ? "+" : "−") + Math.abs(v * 100).toFixed(1) + "%";
+const jm = (k) => k ? `${+k.slice(0,4)}年${+k.slice(5)}月` : "";
+
+const PRESETS = [
+  {id:"nikkei-bubble", t:"日経平均とバブル期", o:{index:"nikkei",ccy:"JPY",deflator:"jp_cpi",compare:"1989-12",start:"1970-01"}},
+  {id:"nikkei-usd", t:"日経平均をドル建てで", o:{index:"nikkei",ccy:"USD",deflator:"us_cpi",compare:"1989-12",start:"1971-01"}},
+  {id:"nikkei-bigmac", t:"日経平均をビッグマックで", o:{index:"nikkei",ccy:"JPY",deflator:"bigmac_jp",compare:"2000-04",start:"2000-04"}},
+  {id:"sp500-tr", t:"S&P 500 配当込み", o:{index:"sp500tr",ccy:"USD",deflator:"shiller_cpi",compare:"2000-08",start:"1871-01"}},
+  {id:"nasdaq-dotcom", t:"NASDAQとITバブル", o:{index:"nasdaq",ccy:"USD",deflator:"us_cpi",compare:"2000-03",start:"1971-02"}},
+];
+
+const idxs = D.series.filter((s) => s.kind === "index");
+$("index").innerHTML = idxs.map((s) => `<option value="${esc(s.id)}">${esc(s.label)}</option>`).join("");
+$("presets").innerHTML = PRESETS.map((p) => `<button type="button" data-p="${p.id}" aria-pressed="false">${esc(p.t)}</button>`).join("");
+
+function fillDeflators(keep) {
+  const c = $("ccy").value;
+  const ds = D.series.filter((s) => s.kind === "deflator" && s.currency === c);
+  $("deflator").innerHTML = ds.map((s) => `<option value="${esc(s.id)}">${esc(s.label)}</option>`).join("");
+  if (keep && ds.some((s) => s.id === keep)) $("deflator").value = keep;
+}
+
+function apply(o) {
+  $("index").value = o.index; $("ccy").value = o.ccy; fillDeflators(o.deflator);
+  $("compare").value = o.compare || ""; $("start").value = o.start || ""; $("end").value = "";
+  $("base").value = ""; $("div").value = 0; $("agg").value = "mean";
+  draw();
+}
+
+function opts() {
+  return {index:$("index").value, agg:$("agg").value, ccy:$("ccy").value, deflator:$("deflator").value,
+    base:$("base").value || "latest", divYield:(+$("div").value || 0) / 100, start:$("start").value || null, end:$("end").value || null};
+}
+
+let cur = null;
+function draw() {
+  const o = opts();
+  const idx = S[o.index], def = S[o.deflator];
+  $("agg").disabled = !idx.alt?.last; if (!idx.alt?.last) $("agg").value = "mean";
+  $("div").disabled = !!idx.total_return;
+  let res;
+  try { res = BMS.compute(D, o); } catch (e) { $("headline").textContent = "計算できない組み合わせです"; $("subline").textContent = e.message; return; }
+  const st = BMS.stats(res.rows, $("compare").value);
+  cur = {res, st, o, idx, def};
+  for (const b of document.querySelectorAll("[data-p]")) {
+    const p = PRESETS.find((x) => x.id === b.dataset.p).o;
+    b.setAttribute("aria-pressed", String(p.index === o.index && p.ccy === o.ccy && p.deflator === o.deflator && p.compare === $("compare").value));
+  }
+  const unit = o.ccy === "JPY" ? "円" : "ドル";
+  const name = idx.label + (idx.currency !== o.ccy ? `（${unit}換算）` : "");
+  if (st && st.cmp) {
+    $("headline").textContent = `${name}は${jm(st.cmp.m)}比で名目${pct(st.vsCmpNominal)}、物価を考えると${pct(st.vsCmpReal)}`;
+    $("subline").textContent = `同じ期間に「${def.label}」は${pct(st.inflCmp)}。実質値は${jm(res.base)}の${def.sparse ? "ビッグマック価格" : "物価"}で表した${name}です。`;
+  } else if (st) {
+    $("headline").textContent = `${name}の実質値は、期間内の実質最高値（${jm(st.realPeak.m)}）比${pct(st.vsRealPeak)}`;
+    $("subline").textContent = `比較する月を選ぶと、その月からの名目・実質の変化を表示します。デフレーター：${def.label}。`;
+  }
+  $("lgBase").textContent = jm(res.base);
+  $("lgCmp").textContent = st?.cmp ? `点線：比較月 ${jm(st.cmp.m)}` : "";
+  $("warn").innerHTML = res.warn.map((w) => `<li>${esc(w)}</li>`).join("");
+  if (st) {
+    const yrs = (st.months / 12).toFixed(1);
+    const F = [
+      st.cmp && ["key", pct(st.vsCmpReal), `${jm(st.cmp.m)}比の実質変化`],
+      st.cmp && ["", pct(st.vsCmpNominal), `${jm(st.cmp.m)}比の名目変化`],
+      st.cmp && ["", pct(st.inflCmp), `同期間の物価上昇（${def.sparse ? "ビッグマック" : "デフレーター"}）`],
+      ["", fmt(st.last.real), `最新の実質値（${jm(st.last.m)}）`],
+      ["", jm(st.realPeak.m), `期間内の実質最高値 ${fmt(st.realPeak.real)}（最新はその${pct(st.vsRealPeak)}）`],
+      ["", pct(st.cagrReal), `年率の実質変化（${jm(st.first.m)}から${yrs}年）`],
+      ["", pct(st.cagrNominal), `年率の名目変化（同期間）`],
+    ].filter(Boolean);
+    $("figs").innerHTML = F.map(([c, b, s]) => `<div class="fig ${c}"><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join("");
+  }
+  plot();
+  if (location.hash !== "#" + matchPreset()) history.replaceState(null, "", matchPreset() ? "#" + matchPreset() : location.pathname + location.search);
+}
+function matchPreset() { return document.querySelector('[data-p][aria-pressed="true"]')?.dataset.p || ""; }
+
+function plot() {
+  const svg = $("chart"), W = svg.clientWidth, H = svg.clientHeight;
+  if (!cur || !W) return;
+  const rows = cur.res.rows; if (!rows.length) { svg.innerHTML = ""; return; }
+  const log = $("log").checked;
+  const L = 56, R = 12, T = 12, B = 28;
+  const vals = rows.flatMap((r) => [r.nominal, r.real]);
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  const f = log ? Math.log10 : (v) => v;
+  if (!log) lo = 0;
+  const y0 = f(lo), y1 = f(hi), pad = (y1 - y0) * 0.04 || 1;
+  const Y = (v) => T + (H - T - B) * (1 - (f(v) - (y0 - (log ? pad : 0))) / (y1 + pad - (y0 - (log ? pad : 0))));
+  const n = rows.length, X = (i) => L + ((W - L - R) * i) / Math.max(1, n - 1);
+  let ticks = [];
+  if (log) { for (let e = Math.floor(y0); e <= Math.ceil(y1); e++) for (const m of [1, 2, 5]) { const v = m * 10 ** e; if (v >= lo / 1.05 && v <= hi * 1.05) ticks.push(v); } }
+  else { const step = 10 ** Math.floor(Math.log10(hi / 4)); const k = [1, 2, 5].find((m) => hi / (m * step) <= 6) || 10; for (let v = 0; v <= hi * 1.04; v += k * step) ticks.push(v); }
+  if (ticks.length > 9) ticks = ticks.filter((v, i) => i % 2 === 0);
+  const yr0 = +rows[0].m.slice(0, 4), yr1 = +rows.at(-1).m.slice(0, 4);
+  const span = yr1 - yr0, ys = [1, 2, 5, 10, 20, 25, 50].find((s) => span / s <= Math.max(3, Math.floor((W - L) / 70))) || 50;
+  const xt = rows.map((r, i) => [r, i]).filter(([r]) => r.m.endsWith("-01") && +r.m.slice(0, 4) % ys === 0);
+  const path = (k) => rows.map((r, i) => `${i ? "L" : "M"}${X(i).toFixed(1)},${Y(r[k]).toFixed(1)}`).join("");
+  const ci = cur.st?.cmp ? rows.findIndex((r) => r.m === cur.st.cmp.m) : -1;
+  const pi = rows.indexOf(cur.st.realPeak);
+  svg.innerHTML =
+    ticks.map((v) => `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end">${fmt(v)}</text>`).join("") +
+    xt.map(([r, i]) => `<text x="${X(i)}" y="${H - 8}" text-anchor="middle">${r.m.slice(0, 4)}</text>`).join("") +
+    (ci >= 0 ? `<line x1="${X(ci)}" x2="${X(ci)}" y1="${T}" y2="${H - B}" stroke="var(--slate)" stroke-dasharray="4 4"/>` : "") +
+    `<path d="${path("nominal")}" fill="none" stroke="var(--slate)" stroke-width="1.5"/>` +
+    `<path d="${path("real")}" fill="none" stroke="var(--ink)" stroke-width="2.5"/>` +
+    `<circle cx="${X(pi)}" cy="${Y(rows[pi].real)}" r="5" fill="var(--y)" stroke="var(--ink)" stroke-width="1.5"/>` +
+    `<line id="xh" y1="${T}" y2="${H - B}" stroke="var(--ink)" stroke-width="1" visibility="hidden"/>` +
+    `<rect x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}" fill="transparent" id="hit"/>`;
+  const hit = svg.querySelector("#hit"), xh = svg.querySelector("#xh"), tip = $("tip");
+  const move = (e) => {
+    const bx = svg.getBoundingClientRect();
+    const i = Math.max(0, Math.min(n - 1, Math.round(((e.clientX - bx.left - L) / (W - L - R)) * (n - 1))));
+    const r = rows[i];
+    xh.setAttribute("x1", X(i)); xh.setAttribute("x2", X(i)); xh.setAttribute("visibility", "visible");
+    tip.style.display = "block";
+    tip.textContent = "";
+    for (const line of [jm(r.m), `実質 ${fmt(r.real)}`, `名目 ${fmt(r.nominal)}`, `物価 ${fmt(r.defl)}`]) { const d = document.createElement("div"); d.textContent = line; tip.append(d); }
+    const tx = X(i) + 12, tw = tip.offsetWidth;
+    tip.style.left = (tx + tw > W ? X(i) - tw - 12 : tx) + "px";
+    tip.style.top = Math.max(0, Y(r.real) - 30) + "px";
+  };
+  hit.addEventListener("pointermove", move);
+  hit.addEventListener("pointerleave", () => { tip.style.display = "none"; xh.setAttribute("visibility", "hidden"); });
+}
+const ro = new ResizeObserver(plot); ro.observe($("chart"));
+
+function csv() {
+  if (!cur) return "";
+  const {res, o, idx, def} = cur;
+  const head = `# index=${idx.id} agg=${o.agg} currency=${o.ccy} deflator=${def.id} base=${res.base} assumed_div_yield=${o.divYield}\nmonth,nominal,deflator,real\n`;
+  return head + res.rows.map((r) => [r.m, r.nominal.toPrecision(8), r.defl.toPrecision(8), r.real.toPrecision(8)].join(",")).join("\n");
+}
+$("copy").addEventListener("click", async () => {
+  try { await navigator.clipboard.writeText(csv()); $("copied").textContent = "コピーしました。"; }
+  catch { $("copied").textContent = "コピーできませんでした。CSVを保存を使ってください。"; }
+});
+$("dl").addEventListener("click", () => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([csv()], {type: "text/csv"}));
+  a.download = `real_${cur.idx.id}_${cur.def.id}.csv`; a.click();
+  $("copied").textContent = "保存できない環境ではコピーを使ってください。";
+});
+
+if (window.self !== window.top) $("dl").hidden = true; // inside an embedding frame, downloads are blocked: Copy remains
+$("presets").addEventListener("click", (e) => { const b = e.target.closest("[data-p]"); if (b) apply(PRESETS.find((p) => p.id === b.dataset.p).o); });
+$("ccy").addEventListener("change", () => { fillDeflators($("deflator").value); draw(); });
+for (const id of ["index", "agg", "deflator", "compare", "base", "start", "end", "div", "log"]) $(id).addEventListener("change", draw);
+$("div").addEventListener("input", draw);
+
+// sources
+$("src").innerHTML = D.series.map((s) => `<tr><td>${esc(s.label)}</td><td>${esc(s.first)} 〜 ${esc(s.last)}</td><td><a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.source)}</a></td><td>${esc(s.note || (s.base ? "基準 " + s.base : ""))}</td></tr>`).join("");
+$("gen").textContent = `データ取得：${D.generated_at.replace("T", " ").replace("+00:00", " UTC")}。各ダウンロードのSHA-256はdata/data.jsのprovenanceに記録しています。`;
+
+// FAQ: anticipated objections
+const FAQ = [
+  ["「配当を無視していませんか」",
+   "日経平均・NASDAQ・S&P 500（価格）は配当を含まない価格指数です。日本は1989年頃の配当利回りが1%未満、近年は2%前後と大きく違うため、長期比較では価格指数だけだと実質リターンを過小評価します。S&P 500はShillerの配当再投資系列で実績ベースの比較ができます。日経平均には無料で使える長期の配当込み指数がないため、「仮定する配当利回り」で感応度を確かめられるようにしました（実績値ではなく仮定である旨を画面に表示します）。"],
+  ["「どの物価指数で割るかで結果が変わります」",
+   "その通りで、選べるようにしています。購買力（そのお金で何が買えるか）を問うなら、消費者が実際に払う価格の総合指数が基本です。生鮮食品やエネルギーの一時的な変動を除いた系列（コア・コアコア）、1970年以前まで遡れる「持家の帰属家賃を除く総合」も選べます。違いが結論を変えるかどうかを確かめるのが、正しい使い方です。"],
+  ["「消費税率の引き上げでCPIが押し上げられています」",
+   "1989年の導入、1997年・2014年・2019年の引き上げは、CPIの水準を押し上げました。ただ、問いが「株で増えたお金の購買力」なら、税込みで払う物価で割るのが妥当なので、このツールは調整しません。基調的なインフレを見たい分析では調整が必要になる、という違いです。"],
+  ["「CPIには上方バイアスがあります」",
+   "品質向上や代替効果を十分に反映できず、CPIは物価上昇を過大に測りがちだと指摘されています（米国のボスキン委員会報告は年1%程度と推計、日本にも同様の推計があります）。バイアスがあるとすれば、実質株価はこのツールの表示よりやや高いことになります。結論がこの幅で変わるかどうかに注意してください。"],
+  ["「月中平均か月末値かで変わります」",
+   "CPIは月の中の価格を平均した指数なので、既定では指数も日次終値の月中平均にしています（Shillerのデータと同じ慣行）。日経平均とNASDAQは月末値にも切り替えられます。最高値の日付は月中平均だと日次の最高値とは一致しません。"],
+  ["「海外投資家から見れば話が違います」",
+   "通貨をドルにすると、日経平均を月中平均の為替レートでドルに換算し、米国CPIで実質化します。円安の局面では、円建ての実質値とドル建ての実質値が大きく食い違います。"],
+  ["「実質で最高値でも、割高とは限りません」",
+   "実質株価は「購買力で測った水準」で、割高・割安の判断ではありません。それには利益や純資産との比較（PER、Shillerの景気循環調整PERなど）が必要で、このツールの範囲外です。"],
+  ["「日経平均は指数として問題があります」",
+   "日経平均は株価平均型で、値がさ株の影響が大きく、2000年の銘柄大量入れ替えなど構成も変わっています。市場全体の代表には時価総額加重のTOPIXの方が適しますが、長期の無料データが得られないため現状は未対応です。"],
+  ["「ビッグマックは物価指数ではありません」",
+   "ビッグマックは単一商品で、原材料や人件費、店舗の価格戦略に左右されます。「株価をハンバーガー何個分か」で見る直感的な参考表示として置いており、学術的なデフレーターとしてはCPIを使ってください。観測は年1〜2回で、月次は対数線形補間です。"],
+  ["「税金・手数料は？」",
+   "譲渡益や配当への課税、売買手数料、信託報酬は考慮していません。実際の投資家の手取りとは異なります。"],
+];
+$("faq").innerHTML = FAQ.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join("");
+
+const start = PRESETS.find((p) => "#" + p.id === location.hash) || PRESETS[0];
+apply(start.o);
+addEventListener("hashchange", () => { const p = PRESETS.find((x) => "#" + x.id === location.hash); if (p && matchPreset() !== p.id) apply(p.o); });
+}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>
