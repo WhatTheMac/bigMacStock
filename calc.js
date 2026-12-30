@@ -60,11 +60,11 @@
 
     const lastPrice = [...price.keys()].sort().at(-1);
     if (lastPrice > ks.at(-1) && !opts.end) {
-      warn.push(`実質値はデフレーターが公表済みの${ks.at(-1)}まで。指数は${lastPrice}まで存在します。`);
+      warn.push(`実質値は物価が公表済みの${ks.at(-1)}まで。指数は${lastPrice}まで存在します。`);
     }
 
     const base = opts.base && opts.base !== "latest" && defl.has(opts.base) ? opts.base : ks.at(-1);
-    if (opts.base && opts.base !== "latest" && !defl.has(opts.base)) warn.push(`基準月${opts.base}のデフレーターがないため最新月を基準にしました。`);
+    if (opts.base && opts.base !== "latest" && !defl.has(opts.base)) warn.push(`${opts.base}の物価がないため最新月の物価で表示しています。`);
     const dBase = defl.get(base);
 
     const y = idx.total_return ? 0 : Math.max(0, +opts.divYield || 0);
