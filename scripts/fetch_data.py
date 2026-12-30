@@ -133,12 +133,12 @@ def estat_ids(keep_raw: bool) -> dict[str, str]:
     return dict(zip(titles, ids))
 
 
-def estat_csv(stat_id: str, name: str, keep_raw: bool) -> tuple[list[str], list[list[str]]]:
+def estat_csv(stat_id: str, name: str, keep_raw: bool):
     raw = get(ESTAT_FILE.format(stat_id), name, keep_raw)
     rows = list(csv.reader(io.StringIO(raw.decode("cp932"))))
     header = rows[0]
     data = [r for r in rows if r and re.fullmatch(r"\d{6}", r[0].strip())]
-    return header, data
+    return header, data, rows
 
 
 def estat_column(header, data, label) -> dict:
@@ -150,6 +150,66 @@ def estat_column(header, data, label) -> dict:
             k = r[0].strip()
             out[ym(int(k[:4]), int(k[4:]))] = float(v)
     return out
+
+
+# Spending categories for the personal CPI.  Each maps to one or more CPI
+# classes (by official class code).  The 19 categories partition
+# "All items, less imputed rent" (code 0163): their official weights sum to
+# that index's weight, which fetch() verifies.
+PERSONAL = [
+    ("food", "食料品（外食・酒類を除く）", ["0003", "0008", "0013", "0016", "0021", "0027", "0030", "0033", "0034", "0037"]),
+    ("eatout", "外食", ["0042"]),
+    ("alcohol", "酒類", ["0041"]),
+    ("rent", "家賃（賃貸）", ["0165"]),
+    ("repair", "住宅の修繕・維持", ["0051"]),
+    ("elec", "電気代", ["0056"]),
+    ("gas", "ガス代", ["0057"]),
+    ("fuel", "灯油など", ["0058"]),
+    ("water", "上下水道", ["0059"]),
+    ("furn", "家具・家事用品", ["0060"]),
+    ("cloth", "被服・履物", ["0082"]),
+    ("health", "保健医療", ["0107"]),
+    ("transit", "電車・バス・飛行機など", ["0112"]),
+    ("car", "自動車関係（ガソリン・車両・保険など）", ["0113"]),
+    ("comm", "通信（スマホ・ネットなど）", ["0117"]),
+    ("edu", "教育", ["0118"]),
+    ("leisure", "教養娯楽", ["0122"]),
+    ("misc", "理美容・たばこ・その他", ["0145"]),
+]
+PERSONAL_TOTAL = "0163"
+
+
+def personal_classes(rows) -> dict:
+    """Leaf class series + official weights from the middle-class CSV."""
+    header, codes, weights = rows[0], rows[2], rows[4]
+    data = [r for r in rows if r and re.fullmatch(r"\d{6}", r[0].strip())]
+    col = {c.strip(): j for j, c in enumerate(codes)}
+
+    def ser(code):
+        j = col[code]
+        vals = {}
+        for r in data:
+            v = r[j].strip() if j < len(r) else ""
+            if v and v not in ("-", "…", "***"):
+                k = r[0].strip()
+                vals[ym(int(k[:4]), int(k[4:]))] = float(v)
+        ks = sorted(vals)
+        months = []
+        y, m = int(ks[0][:4]), int(ks[0][5:])
+        while ym(y, m) <= ks[-1]:
+            months.append(vals.get(ym(y, m)))
+            y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+        return {"code": code, "label": header[j].strip(), "weight": int(weights[j]), "start": ks[0], "v": months}
+
+    cats = []
+    for cid, label, codes_ in PERSONAL:
+        cats.append({"id": cid, "label": label, "leaves": [ser(c) for c in codes_]})
+    total = ser(PERSONAL_TOTAL)
+    s = sum(l["weight"] for c in cats for l in c["leaves"])
+    if abs(s - total["weight"]) > total["weight"] * 1e-3:
+        raise RuntimeError(f"personal categories no longer partition {PERSONAL_TOTAL}: {s} vs {total['weight']}")
+    return {"categories": cats, "official": total, "base": "2025=100",
+            "weight_note": "ウエイトは2025年基準（家計調査等にもとづく全国平均の支出構成）"}
 
 
 def find_title(ids: dict[str, str], prefix: str) -> str:
@@ -257,11 +317,12 @@ def main() -> None:
     us_cpi = fred_monthly_level("CPIAUCNS", keep)
 
     ids = estat_ids(keep)
-    h, d = estat_csv(find_title(ids, "中分類指数（1970年1月"), "estat_cpi_monthly.csv", keep)
+    h, d, mid_rows = estat_csv(find_title(ids, "中分類指数（1970年1月"), "estat_cpi_monthly.csv", keep)
+    personal = personal_classes(mid_rows)
     jp_all = estat_column(h, d, "総合")
     jp_core = estat_column(h, d, "生鮮食品を除く総合")
     jp_cc = estat_column(h, d, "生鮮食品及びエネルギーを除く総合")
-    h2, d2 = estat_csv(find_title(ids, "持家の帰属家賃を除く総合指数（1946年8月"), "estat_cpi_long.csv", keep)
+    h2, d2, _ = estat_csv(find_title(ids, "持家の帰属家賃を除く総合指数（1946年8月"), "estat_cpi_long.csv", keep)
     jp_long = estat_column(h2, d2, "持家の帰属家賃を除く総合")
 
     sh = shiller(keep)
@@ -306,6 +367,7 @@ def main() -> None:
     out = {
         "generated_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
         "series": S,
+        "personal": personal,
         "provenance": provenance,
         "shiller_notes": sh["notes"],
     }

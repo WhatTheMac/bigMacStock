@@ -78,3 +78,35 @@ test("sparse deflator interpolates between observations only", () => {
   close(m.get("2000-07"), 110);
   assert.ok(!m.has("2001-02"));
 });
+
+// ---- personal CPI ----
+const officialSpend = () => Object.fromEntries(D.personal.categories.map((c) => [c.id, c.leaves.reduce((a, l) => a + l.weight, 0)]));
+const months2025 = Array.from({ length: 12 }, (_, i) => `2025-${String(i + 1).padStart(2, "0")}`);
+
+test("personal CPI with the official basket reproduces the official index (2025 base)", () => {
+  const p = BMS.personal(D, officialSpend(), months2025);
+  const off = BMS.leafSeries(D.personal.official);
+  let n = 0;
+  for (const [k, v] of p.index) if (k >= "2025-01") { assert.ok(Math.abs(v - off.get(k)) < 0.1, `${k}: ${v} vs ${off.get(k)}`); n++; }
+  assert.ok(n >= 12);
+});
+
+test("personal CPI: spending scale does not matter, ref month equals 100", () => {
+  const s = officialSpend();
+  const a = BMS.personal(D, s), b = BMS.personal(D, Object.fromEntries(Object.entries(s).map(([k, v]) => [k, v * 7.3])));
+  close(a.index.get(a.last), 100);
+  for (const [k, v] of a.index) close(v, b.index.get(k));
+});
+
+test("personal CPI: one category equals that class rescaled", () => {
+  const p = BMS.personal(D, { elec: 10000 });
+  const e = BMS.leafSeries(D.personal.categories.find((c) => c.id === "elec").leaves[0]);
+  close(p.index.get("2000-01"), (100 * e.get("2000-01")) / e.get(p.last));
+});
+
+test("contributions add up to the total change", () => {
+  const p = BMS.personal(D, { food: 60000, rent: 70000, elec: 9000, comm: 8000, car: 0, leisure: 20000 });
+  const c = BMS.contributions(p, "2021-11", p.last);
+  close(Object.values(c.byCat).reduce((a, b) => a + b, 0), c.total);
+  close(c.total, p.index.get(p.last) / p.index.get("2021-11") - 1);
+});

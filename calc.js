@@ -104,7 +104,51 @@
     };
   }
 
-  const api = { compute, stats, interpLog, mIndex, mKey, byId };
+  // ---- personal CPI ------------------------------------------------------
+  // Lowe index, the formula of the official CPI: a fixed basket whose
+  // quantities come from the household's spending in the reference period.
+  //   q_i = e_c * (w_i / W_c) / I_i,ref     (spending of category c split over
+  //                                          its CPI classes by official weight)
+  //   P_t = 100 * sum q_i I_i,t / sum q_i I_i,ref
+  // spend: {categoryId: yen per month}; ref: array of months to average
+  // (default: latest month where every class with spending is published).
+  function leafSeries(leaf) {
+    const m = new Map(), s = mIndex(leaf.start);
+    leaf.v.forEach((v, i) => { if (v != null) m.set(mKey(s + i), v); });
+    return m;
+  }
+
+  function personal(data, spend, ref) {
+    const P = data.personal;
+    const legs = [];
+    for (const c of P.categories) {
+      const e = Math.max(0, +spend[c.id] || 0);
+      if (!e) continue;
+      const W = c.leaves.reduce((a, l) => a + l.weight, 0);
+      for (const l of c.leaves) legs.push({ cat: c.id, share: (e * l.weight) / W, s: leafSeries(l) });
+    }
+    if (!legs.length) return null;
+    // months where every class with spending is published
+    let months = [...legs[0].s.keys()].filter((k) => legs.every((g) => g.s.has(k))).sort();
+    const refs = (ref && ref.length ? ref : [months.at(-1)]).filter((k) => months.includes(k));
+    if (!refs.length) return null;
+    const refLevel = (g) => refs.reduce((a, k) => a + g.s.get(k), 0) / refs.length;
+    for (const g of legs) g.q = g.share / refLevel(g);
+    const denom = legs.reduce((a, g) => a + g.q * refLevel(g), 0); // = total spending
+    const index = new Map(months.map((k) => [k, (100 * legs.reduce((a, g) => a + g.q * g.s.get(k), 0)) / denom]));
+    return { index, legs, refs, first: months[0], last: months.at(-1) };
+  }
+
+  // Contribution of each category to the change between months a and b.
+  // Contributions sum exactly to the total change of the personal index.
+  function contributions(p, a, b) {
+    const lvl = (k) => p.legs.reduce((s, g) => s + g.q * g.s.get(k), 0);
+    const A = lvl(a), out = {};
+    for (const g of p.legs) out[g.cat] = (out[g.cat] || 0) + (g.q * (g.s.get(b) - g.s.get(a))) / A;
+    return { total: lvl(b) / A - 1, byCat: out };
+  }
+
+  const api = { compute, stats, interpLog, mIndex, mKey, byId, personal, contributions, leafSeries };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.BMS = api;
 })(typeof window !== "undefined" ? window : globalThis);

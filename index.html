@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>実質株価ビューア</title>
-<meta name="claude:search" content="株価指数（日経平均、S&P 500、NASDAQ）を消費者物価指数やビッグマック価格で割り、インフレ調整後の実質株価として表示するツール。指数・デフレーター・通貨・基準月・比較月・配当の扱いを選び、名目と実質の折れ線グラフ、主要な数値、出典と方法論を確認できる。白地に黒の文字、黄色で要点を示すレポート調の画面。">
+<meta name="claude:search" content="株価指数（日経平均、S&P 500、NASDAQ）を消費者物価指数やビッグマック価格で割り、インフレ調整後の実質株価として表示するツール。指数・デフレーター・通貨・基準月・比較月・配当の扱いを選び、名目と実質の折れ線グラフ、主要な数値、出典と方法論を確認できる。毎月の支出を入力すると、自分の家計の物価上昇率（個人CPI）と公式CPIとの差、品目別の寄与を計算できる。白地に黒の文字、黄色で要点を示すレポート調の画面。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap">
 <style>
@@ -60,6 +60,22 @@ a{color:inherit}
 .small{font-size:14px;color:var(--slate)}
 .btns{display:flex;gap:8px;flex-wrap:wrap}
 footer{border-top:1px solid var(--line)}
+.me{background:var(--soft);border-block:1px solid var(--line)}
+h3{font-size:17px;margin:22px 0 8px;font-weight:800}
+.pgrid{display:grid;grid-template-columns:minmax(0,1fr);gap:28px}
+@media(min-width:980px){.pgrid{grid-template-columns:minmax(0,5fr) minmax(0,7fr)}}
+.pin{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px 14px}
+.pin label{font-weight:600;font-size:14px}
+.pin input{text-align:right;font-variant-numeric:tabular-nums}
+.bars{display:grid;gap:6px}
+.bar{display:grid;grid-template-columns:minmax(0,10em) minmax(0,1fr) 4.5em;gap:10px;align-items:center;font-size:14px}
+.bar div{height:14px;background:var(--line);position:relative}
+.bar div i{position:absolute;top:0;bottom:0;background:var(--ink)}
+.bar div i.neg{background:var(--slate)}
+.bar b{text-align:right;font-variant-numeric:tabular-nums}
+#pChart{width:100%;height:240px;display:block}
+#pChart text{fill:var(--slate);font-size:12px}
+.me .fig b{font-size:clamp(24px,3vw,34px)}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--slate)}.stack td:empty{display:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -103,6 +119,31 @@ footer{border-top:1px solid var(--line)}
 
 <section class="band" style="padding-top:0"><div class="wrap">
   <div class="figs" id="figs"></div>
+</div></section>
+
+<section class="band me" id="mine"><div class="wrap">
+  <h2 id="pHead">あなたの家計の物価上昇率</h2>
+  <p class="sub" id="pSub">毎月の支出を入れると、公式の消費者物価指数の品目データから、あなたの支出構成での物価上昇率を計算します。入力はこのブラウザの中だけで計算し、どこにも送りません。</p>
+  <div class="pgrid">
+    <form id="pForm" autocomplete="off">
+      <div class="presets" id="pPresets" role="group" aria-label="支出の例"></div>
+      <p class="small" id="pNote"></p>
+      <div class="pin" id="pInputs"></div>
+      <p class="small">合計 <b id="pTotal">0</b> 円／月。持ち家の人は家賃を0にしてください（住宅ローンの返済は物価ではなく資産の購入にあたるため、公式CPIでも物価に含めません）。</p>
+    </form>
+    <div>
+      <div class="row2">
+        <label>比べる期間<select id="pPeriod"><option value="12">1年前から</option><option value="36">3年前から</option><option value="60" selected>5年前から</option><option value="120">10年前から</option><option value="2020-01">2020年1月から</option></select></label>
+        <label>&nbsp;<button type="button" id="pUse">この物価で株価を実質化</button></label>
+      </div>
+      <div class="figs" id="pFigs"></div>
+      <h3>何があなたの物価を押し上げたか</h3>
+      <div id="pBars" class="bars"></div>
+      <h3>推移（<span id="pRef"></span>＝100）</h3>
+      <svg id="pChart" role="img" aria-label="あなたの物価と全国平均の支出構成による物価の推移"></svg>
+      <div class="legend"><span><i></i>あなた</span><span><i class="n"></i>全国平均の支出構成</span></div>
+    </div>
+  </div>
 </div></section>
 
 <section class="band"><div class="wrap">
@@ -302,10 +343,111 @@ const FAQ = [
    "日経平均は株価平均型で、値がさ株の影響が大きく、2000年の銘柄大量入れ替えなど構成も変わっています。市場全体の代表には時価総額加重のTOPIXの方が適しますが、長期の無料データが得られないため現状は未対応です。"],
   ["「ビッグマックは物価指数ではありません」",
    "ビッグマックは単一商品で、原材料や人件費、店舗の価格戦略に左右されます。「株価をハンバーガー何個分か」で見る直感的な参考表示として置いており、学術的なデフレーターとしてはCPIを使ってください。観測は年1〜2回で、月次は対数線形補間です。"],
+  ["「個人の物価指数はどう計算していますか」",
+   "公式のCPIと同じLowe指数（固定バスケット方式）です。入力した各支出を、その分類に含まれるCPIの中分類へ公式ウエイトの比率で配分し、最新月の価格で割って「数量」とし、その数量のバスケットの価格を各月で評価します。公式ウエイトを入れると公式の「持家の帰属家賃を除く総合」を0.1ポイント以内で再現することをテストで確認しています。画面の主な比較相手は、全国平均の支出構成を同じ方法で計算した値です。こうすると、差は計算方法ではなく支出構成の違いだけから生まれます。今の支出構成を過去にも当てはめるため、公式CPI（5年ごとにウエイトを改定して接続）との差は期間が長いほど広がり、全国平均の構成でも2020年以降で約1ポイント、2000年以降で約4ポイントです。比較は10年程度までを目安にしてください。分類内の品目構成は全国平均のままで、たとえば同じ「食料品」でも何を買うかの違いは反映しません。"],
   ["「税金・手数料は？」",
    "譲渡益や配当への課税、売買手数料、信託報酬は考慮していません。実際の投資家の手取りとは異なります。"],
 ];
 $("faq").innerHTML = FAQ.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join("");
+
+// ---- personal CPI ----
+const CATS = D.personal.categories;
+const W = Object.fromEntries(CATS.map((c) => [c.id, c.leaves.reduce((a, l) => a + l.weight, 0)]));
+const Wsum = Object.values(W).reduce((a, b) => a + b, 0);
+const scaled = (total) => Object.fromEntries(CATS.map((c) => [c.id, Math.round((total * W[c.id]) / Wsum / 100) * 100]));
+const SPEND_PRESETS = [
+  {id:"avg", t:"全国平均の構成", note:"全国平均の支出構成（公式CPIのウエイト、2025年基準）を月25万円に換算したものです。", v:scaled(250000)},
+  {id:"single", t:"例：都市部・一人暮らし・賃貸", note:"架空の家計の例です。自分の支出に書き換えてください。",
+   v:{food:30000,eatout:20000,alcohol:3000,rent:80000,repair:0,elec:6000,gas:3000,fuel:0,water:2500,furn:3000,cloth:6000,health:4000,transit:8000,car:0,comm:7000,edu:0,leisure:20000,misc:8000}},
+  {id:"rural", t:"例：地方・持ち家・車2台", note:"架空の家計の例です。自分の支出に書き換えてください。",
+   v:{food:80000,eatout:10000,alcohol:5000,rent:0,repair:8000,elec:15000,gas:5000,fuel:4000,water:6000,furn:8000,cloth:8000,health:12000,transit:2000,car:50000,comm:12000,edu:15000,leisure:25000,misc:15000}},
+];
+$("pInputs").innerHTML = CATS.map((c) => `<label>${esc(c.label)}<input id="sp-${esc(c.id)}" type="number" inputmode="numeric" min="0" step="1000"></label>`).join("");
+$("pPresets").innerHTML = SPEND_PRESETS.map((p) => `<button type="button" data-sp="${p.id}" aria-pressed="false">${esc(p.t)}</button>`).join("");
+const KEY = "bms.spend.v1";
+const readSpend = () => Object.fromEntries(CATS.map((c) => [c.id, Math.max(0, +$("sp-" + c.id).value || 0)]));
+function setSpend(v) { for (const c of CATS) $("sp-" + c.id).value = v[c.id] ?? 0; }
+let saved = null; try { saved = JSON.parse(localStorage.getItem(KEY)); } catch {}
+setSpend(saved || SPEND_PRESETS[0].v);
+$("pNote").textContent = saved ? "前回入力した支出を表示しています。" : SPEND_PRESETS[0].note;
+
+const officialMap = BMS.leafSeries(D.personal.official);
+const pAvg = BMS.personal(D, W);
+function pDraw() {
+  const sp = readSpend();
+  const total = Object.values(sp).reduce((a, b) => a + b, 0);
+  $("pTotal").textContent = total.toLocaleString("ja-JP");
+  for (const b of document.querySelectorAll("[data-sp]")) {
+    const p = SPEND_PRESETS.find((x) => x.id === b.dataset.sp).v;
+    b.setAttribute("aria-pressed", String(CATS.every((c) => (p[c.id] || 0) === sp[c.id])));
+  }
+  const p = BMS.personal(D, sp);
+  // keep the personal deflator available to the stock chart
+  D.series = D.series.filter((s) => s.id !== "personal");
+  if (!p) { $("pFigs").innerHTML = ""; $("pBars").innerHTML = ""; $("pChart").innerHTML = ""; $("pHead").textContent = "あなたの家計の物価上昇率"; fillDeflators($("deflator").value); return; }
+  D.series.push({id:"personal", kind:"deflator", currency:"JPY", label:"あなたの物価（入力した支出による個人CPI）",
+    first:p.first, last:p.last, data:[...p.index], source:"総務省CPI中分類 × 入力した支出（Lowe指数）", url:"",
+    note:"固定バスケットのため、10年を超える比較では公式CPIとの差が広がります。"});
+  const keep = $("deflator").value; fillDeflators(keep); if (keep === "personal") draw();
+
+  const per = $("pPeriod").value;
+  const a = /^\d+$/.test(per) ? BMS.mKey(BMS.mIndex(p.last) - +per) : per;
+  const from = a < p.first ? p.first : a;
+  const n = BMS.mIndex(p.last) - BMS.mIndex(from);
+  const c = BMS.contributions(p, from, p.last);
+  const off = officialMap.get(p.last) / officialMap.get(from) - 1;
+  const avg = pAvg.index.get(p.last) / pAvg.index.get(from) - 1; // same method, national basket
+  const ann = (x) => Math.pow(1 + x, 12 / n) - 1;
+  const diff = c.total - avg;
+  $("pHead").textContent = Math.abs(diff) < 0.0005
+    ? `あなたの物価は${jm(from)}から${pct(c.total)}。全国平均の支出構成と同じです`
+    : `あなたの物価は${jm(from)}から${pct(c.total)}。全国平均の支出構成より${Math.abs(diff * 100).toFixed(1)}ポイント${diff > 0 ? "高い" : "低い"}`;
+  $("pFigs").innerHTML = [
+    ["key", pct(c.total), `あなたの物価上昇（${jm(from)}→${jm(p.last)}）`],
+    ["", pct(avg), "全国平均の支出構成（同じ計算方法）"],
+    ["", pct(off), "参考：公式CPI（持家の帰属家賃を除く総合）"],
+    ["", pct(ann(c.total)), `あなたの年率（全国平均の構成は${pct(ann(avg))}）`],
+  ].map(([k, b, s]) => `<div class="fig ${k}"><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join("") +
+    `<p class="small" style="grid-column:1/-1">全国平均の構成と公式CPIの差（${Math.abs((avg - off) * 100).toFixed(1)}ポイント）は計算方法の違いによるものです。公式CPIは5年ごとにウエイトを改定して接続し、ここでは今の支出構成を過去にも当てはめています。あなたの支出構成の影響は、全国平均の構成との差で見てください。</p>` +
+    (n > 120 ? `<p class="small" style="grid-column:1/-1">10年を超える比較です。固定バスケットの性質上、長期ほど解釈に注意が必要です。</p>` : "");
+  const rows = CATS.filter((x) => sp[x.id] > 0).map((x) => [x.label, c.byCat[x.id] || 0]).sort((u, v) => v[1] - u[1]);
+  const mx = Math.max(...rows.map((r) => Math.abs(r[1])), 1e-9);
+  const hasNeg = rows.some((r) => r[1] < 0), zero = hasNeg ? 30 : 0;
+  $("pBars").innerHTML = rows.map(([l, v]) => {
+    const w = (Math.abs(v) / mx) * (100 - zero);
+    const left = v >= 0 ? zero : zero - (Math.abs(v) / mx) * zero;
+    return `<div class="bar"><span>${esc(l)}</span><div><i class="${v < 0 ? "neg" : ""}" style="left:${left}%;width:${v >= 0 ? w : zero - left}%"></i></div><b>${v >= 0 ? "+" : "−"}${Math.abs(v * 100).toFixed(2)}</b></div>`;
+  }).join("") + `<p class="small">数字は物価上昇率（%）への寄与（ポイント）。合計すると${pct(c.total)}になります。</p>`;
+  $("pRef").textContent = jm(from);
+  pPlot(p, from);
+}
+function pPlot(p, from) {
+  const svg = $("pChart"), Wd = svg.clientWidth, H = svg.clientHeight;
+  if (!Wd) return;
+  const ks = [...p.index.keys()].filter((k) => k >= from && pAvg.index.has(k));
+  const me = ks.map((k) => (100 * p.index.get(k)) / p.index.get(from)), of = ks.map((k) => (100 * pAvg.index.get(k)) / pAvg.index.get(from));
+  const all = me.concat(of), lo = Math.min(...all), hi = Math.max(...all);
+  const L = 44, R = 10, T = 10, B = 24, n = ks.length;
+  const X = (i) => L + ((Wd - L - R) * i) / Math.max(1, n - 1), Y = (v) => T + (H - T - B) * (1 - (v - lo) / (hi - lo || 1));
+  const step = [1, 2, 5, 10, 20].find((s) => (hi - lo) / s <= 5) || 50;
+  const ticks = []; for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) ticks.push(v);
+  const span = n / 12, ys = [1, 2, 5, 10].find((s) => span / s <= 6) || 20;
+  const path = (a) => a.map((v, i) => `${i ? "L" : "M"}${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join("");
+  svg.innerHTML = ticks.map((v) => `<line x1="${L}" x2="${Wd - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end">${v}</text>`).join("") +
+    ks.map((k, i) => (k.endsWith("-01") && +k.slice(0, 4) % ys === 0 ? `<text x="${X(i)}" y="${H - 6}" text-anchor="middle">${k.slice(0, 4)}</text>` : "")).join("") +
+    `<path d="${path(of)}" fill="none" stroke="var(--slate)" stroke-width="1.5"/><path d="${path(me)}" fill="none" stroke="var(--ink)" stroke-width="2.5"/>`;
+}
+const pro = new ResizeObserver(() => pDraw()); pro.observe($("pChart"));
+const saveSpend = () => { try { localStorage.setItem(KEY, JSON.stringify(readSpend())); } catch {} };
+$("pForm").addEventListener("input", () => { saveSpend(); pDraw(); });
+$("pForm").addEventListener("submit", (e) => e.preventDefault());
+$("pPeriod").addEventListener("change", pDraw);
+$("pPresets").addEventListener("click", (e) => { const b = e.target.closest("[data-sp]"); if (!b) return; const p = SPEND_PRESETS.find((x) => x.id === b.dataset.sp); setSpend(p.v); $("pNote").textContent = p.note; saveSpend(); pDraw(); });
+$("pUse").addEventListener("click", () => {
+  $("ccy").value = "JPY"; fillDeflators("personal"); $("deflator").value = "personal";
+  if (!$("start").value || $("start").value < "2000-01") $("start").value = "2000-01";
+  draw(); scrollTo({top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"});
+});
 
 const start = PRESETS.find((p) => "#" + p.id === location.hash) || PRESETS[0];
 apply(start.o);
